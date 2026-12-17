@@ -1,0 +1,193 @@
+@startuml architecture
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide empty members
+
+package "com.bankingapp" {
+
+    ' ---------- Entry point ----------
+    class Main {
+        + {static} main(args : String[])
+    }
+
+    class DatabaseConnection {
+        - {static} URL : String
+        - {static} USER : String
+        - {static} PASSWORD : String
+        + {static} getConnection() : Connection
+    }
+
+    class BankingMenu {
+        - scanner : Scanner
+        - options : List<MenuOption>
+        + displayMenu()
+        - printMenu()
+    }
+
+    ' ---------- Model ----------
+    class Account <<@Getter @Setter\n@NoArgsConstructor @AllArgsConstructor>> {
+        - accountNumber : String
+        - firstName : String
+        - middleName : String
+        - lastName : String
+        - pinCode : String  {no setter}
+        - balance : BigDecimal  {no setter}
+        + {static} openNew(first, middle, last, pin, deposit) : Account
+        + {static} existing(number, first, middle, last, balance) : Account
+        + deposit(amount : BigDecimal)
+        + withdraw(amount : BigDecimal)
+        + hasSufficientFunds(amount : BigDecimal) : boolean
+        + {static} isValidAmount(amount : BigDecimal) : boolean
+        + getFullName() : String
+    }
+
+    abstract class Transaction <<@Getter @Setter\n@NoArgsConstructor @AllArgsConstructor>> {
+        - transactionReference : String
+        - accountNumber : String
+        - amount : BigDecimal
+        - transactionDate : Timestamp
+        - referenceAccount : String
+        - balanceAfter : BigDecimal
+        + {abstract} getType() : String
+        + {abstract} getReferencePrefix() : String
+        + prepare(accountNumber, amount, balanceAfter)
+    }
+
+    class DepositTransaction {
+        + getType() : String  "DEPOSIT"
+        + getReferencePrefix() : String  "DEP-"
+    }
+
+    class WithdrawalTransaction {
+        + getType() : String  "WITHDRAWAL"
+        + getReferencePrefix() : String  "WTH-"
+    }
+
+    class TransferTransaction {
+        + getType() : String  "TRANSFER"
+        + getReferencePrefix() : String  "TRF-"
+    }
+
+    ' ---------- Service ----------
+    class AccountService {
+        - {static} ACCOUNT_COLUMNS : String
+        - random : SecureRandom
+        + createAccount(account : Account) : boolean
+        + getAccountByNumber(accountNumber : String) : Account
+        + getAllAccounts() : List<Account>
+        + verifyPin(accountNumber, pin) : boolean
+        + deposit(accountNumber, amount) : BigDecimal
+        + withdrawAccount(accountNumber, amount) : WithdrawalResult
+        + transferAccount(source, destination, amount) : TransferResult
+        + getAccountTransactions(accountNumber) : List<Transaction>
+        - connect() : Connection
+        - makeAccount(rs : ResultSet) : Account
+        - makeTransaction(type : String) : Transaction
+        - lockAccount(connection, accountNumber) : Account
+        - saveBalance(connection, account)
+        - saveTransaction(connection, transaction)
+    }
+
+    enum WithdrawalResult {
+        SUCCESS
+        ACCOUNT_NOT_FOUND
+        INSUFFICIENT_FUNDS
+        ERROR
+    }
+
+    enum TransferResult {
+        SUCCESS
+        SOURCE_NOT_FOUND
+        DESTINATION_NOT_FOUND
+        SAME_ACCOUNT
+        INVALID_AMOUNT
+        INSUFFICIENT_FUNDS
+    }
+
+    ' ---------- User interface ----------
+    abstract class MenuOption {
+        # scanner : Scanner
+        # accountService : AccountService
+        # accountDisplay : AccountDisplay
+        # money : DecimalFormat
+        + {abstract} getTitle() : String
+        + {abstract} start()
+        # askAccountNumber(prompt, label) : String
+        # askAndVerifyPin(accountNumber)
+        # askAmount(prompt) : BigDecimal
+    }
+
+    class CreateAccount {
+        + getTitle() : String
+        + start()
+    }
+
+    class BalanceInquiry {
+        + getTitle() : String
+        + start()
+    }
+
+    class ListAccounts {
+        + getTitle() : String
+        + start()
+    }
+
+    class Deposit {
+        + getTitle() : String
+        + start()
+    }
+
+    class Withdraw {
+        + getTitle() : String
+        + start()
+    }
+
+    class Transfer {
+        + getTitle() : String
+        + start()
+    }
+
+    class TransactionHistory {
+        + getTitle() : String
+        + start()
+    }
+
+    class AccountDisplay {
+        - money : DecimalFormat
+        + displayAccountDetails(account)
+        + displayBalance(account)
+        + displayAccountCreated(account)
+        + displayAllAccounts(accounts)
+    }
+}
+
+' ---------- Inheritance ----------
+MenuOption <|-- CreateAccount
+MenuOption <|-- BalanceInquiry
+MenuOption <|-- ListAccounts
+MenuOption <|-- Deposit
+MenuOption <|-- Withdraw
+MenuOption <|-- Transfer
+MenuOption <|-- TransactionHistory
+
+Transaction <|-- DepositTransaction
+Transaction <|-- WithdrawalTransaction
+Transaction <|-- TransferTransaction
+
+' ---------- Associations ----------
+BankingMenu o-- "7" MenuOption : options
+MenuOption --> AccountService : uses
+MenuOption --> AccountDisplay : uses
+
+' ---------- Dependencies ----------
+Main ..> DatabaseConnection : checks connection
+Main ..> BankingMenu : creates
+BankingMenu ..> AccountService : creates
+AccountService ..> DatabaseConnection : connects
+AccountService ..> Account : loads / saves
+AccountService ..> Transaction : creates / saves
+AccountService ..> WithdrawalResult : returns
+AccountService ..> TransferResult : returns
+AccountDisplay ..> Account : displays
+
+@enduml
